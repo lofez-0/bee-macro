@@ -1,16 +1,19 @@
 //! 로블록스 게임 창 찾기.
 
+use std::time::{Duration, Instant};
+
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClientRect, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible,
+    IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -54,6 +57,14 @@ pub struct GameWindow {
     pub minimized: bool,
 }
 
+impl GameWindow {
+    /// 클릭할 때 마우스를 둘 자리. 메뉴와 단축 칸이 없는 화면 가운데 조금 아래다.
+    pub fn rest_point(&self) -> (i32, i32) {
+        let c = &self.client;
+        (c.left + c.width() / 2, c.top + c.height() * 3 / 5)
+    }
+}
+
 /// 배율이 100%가 아닌 모니터에서도 실제 픽셀 좌표를 쓰게 한다. 창을 다루기 전에 한 번 부른다.
 pub fn use_real_pixels() {
     // SAFETY: 인자가 상수인 단순 설정이다. 이미 설정돼 있으면 실패하지만 문제없다.
@@ -63,6 +74,37 @@ pub fn use_real_pixels() {
 pub fn foreground() -> isize {
     // SAFETY: 인자가 없는 조회다.
     unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// 창을 앞으로 가져오고 실제로 앞에 왔는지 확인한다. 클릭이나 키는 보내지 않는다.
+pub fn bring_to_front(handle: isize) -> bool {
+    if foreground() == handle {
+        return true;
+    }
+    let window = HWND(handle as *mut _);
+    // SAFETY: 창 핸들이 이미 닫혔어도 각 함수가 실패할 뿐이다.
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        // Windows는 뒤에 있는 프로그램이 창을 바꾸는 것을 막는다. 지금 앞 창의 입력에 잠시
+        // 연결하면 허용된다.
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let me = GetCurrentThreadId();
+        let attached = front != 0 && front != me && AttachThreadInput(me, front, true).as_bool();
+        let _ = SetForegroundWindow(window);
+        if attached {
+            let _ = AttachThreadInput(me, front, false);
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < deadline {
+        if foreground() == handle {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
 }
 
 pub fn find_game() -> Vec<GameWindow> {

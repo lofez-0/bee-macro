@@ -26,6 +26,8 @@ pub enum Device {
 pub struct Config {
     pub performance: Performance,
     pub safety: Safety,
+    pub gather: Gather,
+    pub overlay: Overlay,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -45,6 +47,46 @@ pub struct Performance {
 pub struct Safety {
     pub stop_key: String,
     pub mouse_stop_px: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Gather {
+    /// 벌집에서 필드까지 가는 길. exe가 있는 폴더 기준.
+    pub route: String,
+    pub pattern_width_ms: u64,
+    pub pattern_gap_ms: u64,
+    pub pattern_rows: u32,
+    /// 가방이 이만큼 차면 돌아간다.
+    pub full_at: f32,
+    pub max_minutes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Overlay {
+    pub enabled: bool,
+    /// 녹화나 스크린샷에도 표시 화면이 나오게 한다.
+    pub show_in_capture: bool,
+}
+
+impl Default for Gather {
+    fn default() -> Self {
+        Self {
+            route: "routes/dandelion.txt".into(),
+            pattern_width_ms: 600,
+            pattern_gap_ms: 200,
+            pattern_rows: 2,
+            full_at: 0.95,
+            max_minutes: 10,
+        }
+    }
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self { enabled: true, show_in_capture: false }
+    }
 }
 
 impl Default for Performance {
@@ -87,6 +129,19 @@ impl Config {
             bail!("mouse_stop_px는 5~200이어야 합니다");
         }
         config.safety.stop_vk()?;
+        let g = &config.gather;
+        if !(50..=5000).contains(&g.pattern_width_ms) || !(50..=5000).contains(&g.pattern_gap_ms) {
+            bail!("pattern_width_ms와 pattern_gap_ms는 50~5000이어야 합니다");
+        }
+        if !(1..=10).contains(&g.pattern_rows) {
+            bail!("pattern_rows는 1~10이어야 합니다");
+        }
+        if !(0.05..=1.0).contains(&g.full_at) {
+            bail!("full_at은 0.05~1.0이어야 합니다");
+        }
+        if !(1..=120).contains(&g.max_minutes) {
+            bail!("max_minutes는 1~120이어야 합니다");
+        }
         Ok(config)
     }
 }
@@ -136,6 +191,10 @@ mod tests {
             "[safety]\nmouse_stop_px = 99999",
             "[safety]\nstop_key = \"W\"",
             "[safety]\nstop_key = \"F13\"",
+            "[gather]\nfull_at = 95",
+            "[gather]\npattern_rows = 0",
+            "[gather]\npattern_width_ms = 0",
+            "[gather]\nmax_minutes = 0",
         ] {
             assert!(Config::parse(text).is_err(), "{text}");
         }

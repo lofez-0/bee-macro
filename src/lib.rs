@@ -1,6 +1,11 @@
+pub mod brain;
 pub mod capture;
 pub mod config;
 pub mod infer;
 pub mod input;
+pub mod overlay;
 pub mod perf;
+pub mod route;
+pub mod run;
+pub mod vision;
 pub mod window;

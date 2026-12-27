@@ -13,6 +13,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+
 use keys::{Key, release_every_key};
 use protocol::{Command, Event};
 
@@ -21,6 +23,11 @@ pub const WORKER_ARG: &str = "--input-worker";
 
 /// 콘솔을 나누지 않으면 Ctrl+C가 입력 담당까지 함께 죽여 키가 눌린 채 남을 수 있다.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub fn is_vk_down(vk: i32) -> bool {
+    // SAFETY: 숫자만 넘기는 조회다.
+    unsafe { GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
 
 pub struct InputClient {
     child: Child,
@@ -59,6 +66,10 @@ impl InputClient {
 
     pub fn arm(&mut self, window: isize) -> io::Result<()> {
         self.send(Command::Arm { window })
+    }
+
+    pub fn aim(&mut self, x: i32, y: i32) -> io::Result<()> {
+        self.send(Command::Aim { x, y })
     }
 
     pub fn disarm(&mut self) -> io::Result<()> {

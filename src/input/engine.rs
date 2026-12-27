@@ -14,6 +14,8 @@ pub const MAX_HOLD: Duration = Duration::from_secs(10);
 pub struct Sensors {
     pub foreground: isize,
     pub cursor: (i32, i32),
+    /// 마우스 포인터 아래에 있는 창.
+    pub under_cursor: isize,
     pub stop_key: bool,
 }
 
@@ -73,7 +75,10 @@ impl<S: KeySink> Engine<S> {
                     self.stop(reason);
                 }
                 let length = Duration::from_millis(ms);
-                if self.armed.is_none() || keys.is_empty() || length > MAX_HOLD {
+                // 다른 창이나 알림을 누르지 않도록 포인터가 게임 위에 있을 때만 클릭한다.
+                let bad_click = keys.contains(&Key::Click)
+                    && self.armed.as_ref().is_some_and(|a| a.window != sensors.under_cursor);
+                if self.armed.is_none() || keys.is_empty() || length > MAX_HOLD || bad_click {
                     self.events.push(Event::Rejected { id });
                     return;
                 }
@@ -83,6 +88,19 @@ impl<S: KeySink> Engine<S> {
                     if !self.sink.send(key, true) {
                         self.stop(StopReason::SendFailed);
                         return;
+                    }
+                }
+            }
+            Command::Aim { x, y } => {
+                if let Some(reason) = self.danger(now, sensors) {
+                    self.stop(reason);
+                }
+                if self.armed.is_some() {
+                    if self.sink.aim(x, y) {
+                        // 스스로 옮긴 것을 사용자가 움직인 것으로 착각하지 않게 한다.
+                        self.armed.as_mut().unwrap().cursor = (x, y);
+                    } else {
+                        self.stop(StopReason::SendFailed);
                     }
                 }
             }
@@ -176,10 +194,15 @@ mod tests {
             }
             true
         }
+
+        fn aim(&mut self, _: i32, _: i32) -> bool {
+            true
+        }
     }
 
     const GAME: isize = 100;
-    const OK: Sensors = Sensors { foreground: GAME, cursor: (500, 500), stop_key: false };
+    const OK: Sensors =
+        Sensors { foreground: GAME, cursor: (500, 500), under_cursor: GAME, stop_key: false };
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
@@ -287,6 +310,26 @@ mod tests {
         engine.handle(hold(2, &[Key::D], 100), t, &OK);
         assert!(fake.down.borrow().is_empty());
         assert_eq!(engine.take_events(), [Event::Stopped(StopReason::SendFailed)]);
+    }
+
+    #[test]
+    fn 스스로_옮긴_마우스에는_멈추지_않는다() {
+        let (mut engine, fake, t) = holding();
+        engine.handle(Command::Aim { x: 900, y: 900 }, t, &OK);
+        engine.tick(t, &Sensors { cursor: (900, 900), ..OK });
+        assert!(fake.down.borrow().contains("w"));
+        engine.tick(t, &OK);
+        assert_eq!(engine.take_events(), [Event::Stopped(StopReason::MouseMoved)]);
+    }
+
+    #[test]
+    fn 게임_위가_아니면_클릭하지_않는다() {
+        let (mut engine, fake, t) = holding();
+        engine.handle(hold(2, &[Key::Click], 100), t, &Sensors { under_cursor: 7, ..OK });
+        assert!(!fake.down.borrow().contains("click"));
+        engine.handle(hold(3, &[Key::Click], 100), t, &OK);
+        assert!(fake.down.borrow().contains("click"));
+        assert_eq!(engine.take_events(), [Event::Rejected { id: 2 }]);
     }
 
     #[test]
