@@ -1,0 +1,13 @@
+# bee-macro.toml로 이름을 바꿔 exe 옆에 두면 적용됩니다.
+# 줄 앞의 #을 지우면 자동 선택 대신 그 값을 씁니다.
+
+[performance]
+mode = "auto"         # auto(추천) / accurate(정확도 우선) / light(가볍게)
+# device = "gpu"      # gpu / cpu
+# input_size = 640    # 640 / 416
+gpu_index = 0         # 그래픽카드가 여러 개일 때 번호
+max_hz = 30           # 초당 인식 횟수의 상한
+
+[safety]
+stop_key = "F8"       # F1~F12
+mouse_stop_px = 40    # 마우스를 이만큼 움직이면 멈춤 (5~200)
