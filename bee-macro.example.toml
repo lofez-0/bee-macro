@@ -11,3 +11,15 @@ max_hz = 30           # 초당 인식 횟수의 상한
 [safety]
 stop_key = "F8"       # F1~F12
 mouse_stop_px = 40    # 마우스를 이만큼 움직이면 멈춤 (5~200)
+
+[gather]
+route = "routes/dandelion.txt"  # 벌집에서 필드까지 가는 길 (record로 녹화)
+pattern_width_ms = 600          # 좌우로 걷는 시간
+pattern_gap_ms = 200            # 줄 사이를 걷는 시간
+pattern_rows = 2                # 왕복하기 전까지의 줄 수
+full_at = 0.95                  # 가방이 이만큼 차면 돌아감
+max_minutes = 10                # 덜 차도 이만큼 지나면 돌아감
+
+[overlay]
+enabled = true                  # 게임 위에 상태 표시
+show_in_capture = false         # 녹화와 스크린샷에도 나오게 함

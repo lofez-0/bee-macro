@@ -24,6 +24,22 @@ pub struct Frame {
     pub bgra: Vec<u8>,
 }
 
+impl Frame {
+    /// 인식 문제를 살펴볼 때 쓰는 32비트 BMP 저장.
+    pub fn save_bmp(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let size = 54 + self.bgra.len() as u32;
+        let mut out = Vec::with_capacity(size as usize);
+        out.extend(b"BM");
+        out.extend([size, 0, 54, 40, self.width as u32].map(u32::to_le_bytes).concat());
+        // 높이가 음수면 위에서부터 저장한다.
+        out.extend((-(self.height as i32)).to_le_bytes());
+        out.extend([1u16, 32].map(u16::to_le_bytes).concat());
+        out.extend([0u32; 6].map(u32::to_le_bytes).concat());
+        out.extend(&self.bgra);
+        std::fs::write(path, out)
+    }
+}
+
 pub enum Grab {
     New(Frame),
     /// 기다리는 동안 화면이 바뀌지 않았다.

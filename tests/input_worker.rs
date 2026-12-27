@@ -1,7 +1,8 @@
 //! 실제 입력 담당 프로세스를 띄워 키가 남지 않는지 확인한다.
 //!
 //! 화면이 있는 PC에서 직접 돌린다: cargo test --test input_worker -- --ignored --test-threads=1
-//! 단독으로는 아무 일도 하지 않는 왼쪽 Shift만 쓴다. 도는 동안 마우스와 창을 건드리면 실패한다.
+//! 왼쪽 Shift만 쓴다. 로블록스에서는 Shift Lock이 바뀔 수 있어, 로블록스가 앞에 있으면 돌지 않는다.
+//! 도는 동안 마우스와 창을 건드리면 실패한다.
 
 use std::path::Path;
 use std::thread::sleep;
@@ -32,6 +33,11 @@ fn wait_shift(down: bool, limit: Duration) -> bool {
 
 fn holding_shift() -> InputClient {
     window::use_real_pixels();
+    let front = window::foreground();
+    assert!(
+        window::find_game().iter().all(|g| g.handle != front),
+        "로블록스가 아닌 창을 앞에 두세요"
+    );
     let mut input =
         InputClient::spawn(Path::new(env!("CARGO_BIN_EXE_bee-macro")), F8, 200).unwrap();
     input.arm(window::foreground()).unwrap();

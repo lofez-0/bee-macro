@@ -15,6 +15,11 @@ pub enum Command {
         keys: Vec<Key>,
         ms: u64,
     },
+    /// 게임 창 안의 화면 좌표로 마우스를 옮긴다.
+    Aim {
+        x: i32,
+        y: i32,
+    },
     /// 누른 키를 모두 떼고 다시 Arm을 받을 때까지 입력을 막는다.
     Disarm,
 }
@@ -60,6 +65,14 @@ impl StopReason {
     }
 }
 
+impl std::fmt::Display for StopReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.describe())
+    }
+}
+
+impl std::error::Error for StopReason {}
+
 impl Command {
     pub fn encode(&self) -> String {
         match self {
@@ -69,6 +82,7 @@ impl Command {
                 let keys: Vec<_> = keys.iter().map(|k| k.name()).collect();
                 format!("hold {id} {} {ms}", keys.join("+"))
             }
+            Command::Aim { x, y } => format!("aim {x} {y}"),
             Command::Disarm => "disarm".into(),
         }
     }
@@ -83,6 +97,7 @@ impl Command {
                 keys: keys.split('+').map(Key::parse).collect::<Option<_>>()?,
                 ms: ms.parse().ok()?,
             },
+            ["aim", x, y] => Command::Aim { x: x.parse().ok()?, y: y.parse().ok()? },
             ["disarm"] => Command::Disarm,
             _ => return None,
         })
@@ -121,6 +136,7 @@ mod tests {
             Command::Ping,
             Command::Arm { window: -42 },
             Command::Hold { id: 7, keys: vec![Key::W, Key::D], ms: 320 },
+            Command::Aim { x: 960, y: -400 },
             Command::Disarm,
         ] {
             assert_eq!(Command::parse(&command.encode()), Some(command));

@@ -1,14 +1,17 @@
 //! 매크로가 보낼 수 있는 키 목록. 여기 없는 키는 보낼 방법이 없다.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VIRTUAL_KEY,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VSC_TO_VK_EX,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY,
+    VK_LBUTTON, VK_NEXT, VK_PRIOR,
 };
+use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
 macro_rules! keys {
-    ($($variant:ident $name:literal $scan:literal $ext:literal),* $(,)?) => {
+    ($($(#[$doc:meta])* $variant:ident $name:literal $scan:literal $ext:literal),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum Key { $($variant),* }
+        pub enum Key { $($(#[$doc])* $variant),* }
 
         impl Key {
             pub const ALL: &'static [Key] = &[$(Key::$variant),*];
@@ -34,9 +37,23 @@ keys! {
     I "i" 0x17 false, O "o" 0x18 false,
     N1 "1" 0x02 false, N2 "2" 0x03 false, N3 "3" 0x04 false, N4 "4" 0x05 false,
     N5 "5" 0x06 false, N6 "6" 0x07 false, N7 "7" 0x08 false,
+    /// 마우스 왼쪽 단추. 스캔 코드 자리는 쓰지 않는다.
+    Click "click" 0x00 false,
 }
 
 impl Key {
+    /// 사용자가 지금 이 키를 누르고 있는지.
+    pub fn is_down(self) -> bool {
+        let vk = match self {
+            Key::Click => VK_LBUTTON.0 as i32,
+            Key::PageUp => VK_PRIOR.0 as i32,
+            Key::PageDown => VK_NEXT.0 as i32,
+            // SAFETY: 숫자만 넘기는 조회다.
+            _ => unsafe { MapVirtualKeyW(self.scan().0 as u32, MAPVK_VSC_TO_VK_EX) as i32 },
+        };
+        super::is_vk_down(vk)
+    }
+
     pub fn parse(s: &str) -> Option<Key> {
         Key::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -46,12 +63,23 @@ impl Key {
 pub trait KeySink {
     /// 성공하면 true.
     fn send(&mut self, key: Key, down: bool) -> bool;
+    /// 마우스 포인터를 화면 좌표로 옮긴다.
+    fn aim(&mut self, x: i32, y: i32) -> bool;
 }
 
 pub struct SystemKeys;
 
 impl KeySink for SystemKeys {
     fn send(&mut self, key: Key, down: bool) -> bool {
+        if key == Key::Click {
+            let flags = if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP };
+            let input = INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
+            };
+            // SAFETY: 올바르게 채운 INPUT 하나를 넘긴다.
+            return unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 };
+        }
         let (scan, extended) = key.scan();
         let mut flags: KEYBD_EVENT_FLAGS = KEYEVENTF_SCANCODE;
         if extended {
@@ -74,6 +102,11 @@ impl KeySink for SystemKeys {
         };
         // SAFETY: 올바르게 채운 INPUT 하나를 넘긴다.
         unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 }
+    }
+
+    fn aim(&mut self, x: i32, y: i32) -> bool {
+        // SAFETY: 좌표만 넘긴다.
+        unsafe { SetCursorPos(x, y).is_ok() }
     }
 }
 
